@@ -1,6 +1,6 @@
 // FinanceHub: guarda la app en el teléfono para que abra sin conexión.
 // Cambia VERSION en cada publicación para que los teléfonos reciban la versión nueva.
-const VERSION = "fh-2026-11-29-1";
+const VERSION = "fh-2026-11-29-2";
 const SHELL = [
   "./",
   "./index.html",
