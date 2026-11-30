@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estado de habitación en tiempo real</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Layout: banda azul profundo con marca arriba a la izquierda; acceso por tarjetas de usuario; tablero del piso con barra de estados y tarjetas por habitación. Colores según GHC-MA-001. */
+:root{
+  --verde:#006347; --azul:#0B2F56; --azul-tarjeta:#16406E; --acento:#5FBE96; --verde-sec:#C8E6D7; --blanco:#FFFFFF;
+  --bg:#FFFFFF; --alt:#F7F9FB; --surface:#FFFFFF; --ink:#0B2F56; --text:#44597A; --muted:#5F7392; --line:#D9E1EA;
+  --brand:#006347; --brand-ink:#FFFFFF; --link:#006347;
+  --font:'Montserrat',Arial,sans-serif;
+  /* Estados de habitación (derivados de los colores de estado del manual) */
+  --c-sucia-bg:#FDECEE; --c-sucia-fg:#A33A47;
+  --c-limp-bg:#FFF3CD;  --c-limp-fg:#8A5A06;
+  --c-insp-bg:#E3ECF6;  --c-insp-fg:#16406E;
+  --c-lista-bg:#006347; --c-lista-fg:#FFFFFF;
+  --c-ocup-bg:#0B2F56;  --c-ocup-fg:#FFFFFF;
+  --c-bloq-bg:#F3B0B7;  --c-bloq-fg:#7A1F2B;
+  --ok-bg:#006347; --ok-fg:#FFFFFF; --bad-bg:#FDECEE; --bad-fg:#A33A47; --none-bg:#E8EEF5; --none-fg:#44597A;
+  --bad:#A33A47; --focus:#5FBE96; color-scheme:light; --shadow:0 1px 2px rgba(11,47,86,.06),0 4px 14px rgba(11,47,86,.06);
+}
+*{box-sizing:border-box}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+h1,h2,h3{color:var(--ink);text-wrap:balance}
+button,input,select{font-family:inherit;font-size:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* Banda superior */
+.top{background:var(--azul);color:#fff}
+.top-in{max-width:1080px;margin:0 auto;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.mark{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mark .org{font-weight:800;letter-spacing:1.6px;font-size:13px;text-transform:uppercase;color:#fff}
+.mark .app{font-weight:600;font-size:17px;color:#fff}
+.mark .sub{font-size:12px;color:var(--verde-sec)}
+.top-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.conn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#fff;background:var(--azul-tarjeta);padding:6px 10px;border-radius:999px}
+.conn i{width:8px;height:8px;border-radius:50%;background:#B4C4D8;display:inline-block}
+.conn.on i{background:var(--acento)}
+.who{display:flex;align-items:center;gap:8px;background:var(--azul-tarjeta);border-radius:999px;padding:4px 6px 4px 4px}
+.who .nm{font-size:13px;font-weight:600;color:#fff;line-height:1.1}
+.who .rl{font-size:11px;color:var(--acento);font-weight:600}
+.tbtn{background:transparent;border:1.5px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:6px 12px;font-weight:600;font-size:13px;min-height:36px}
+.tbtn:hover{border-color:#fff}
+
+.wrap{max-width:1080px;margin:0 auto;padding-block:18px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* Avatares */
+.av{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#fff;flex:none}
+.av.sm{width:30px;height:30px;font-size:12px}
+.av.r-camarera{background:#006347}.av.r-ama{background:#16406E}.av.r-recepcion{background:#44597A}.av.r-calidad{background:#7A1F2B}.av.r-admin{background:#0B2F56;box-shadow:inset 0 0 0 3px #5FBE96}
+
+/* Acceso */
+.login{min-height:100%;background:var(--azul);color:#fff}
+.login-in{max-width:900px;margin:0 auto;padding-block:32px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+.login .org{font-weight:800;letter-spacing:2px;text-transform:uppercase;font-size:14px}
+.login .band{display:flex;align-items:center;gap:14px}
+.login .band i{display:block;width:56px;height:6px;background:var(--verde);border-radius:3px}
+.login h1{color:#fff;font-size:30px;margin:6px 0 0;line-height:1.15}
+.login .lead{color:var(--verde-sec);margin:0;max-width:60ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.tile{background:var(--azul-tarjeta);border:2px solid transparent;border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;color:#fff;text-align:left;min-height:120px}
+.tile:hover{border-color:rgba(95,190,150,.6)}
+.tile[aria-pressed="true"]{border-color:var(--acento);background:#1B4B80}
+.tile .tn{font-weight:700;font-size:16px}
+.tile .tr{font-size:12px;color:var(--acento);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.tile .tu{font-size:12px;color:#B4C4D8}
+.tile.admin{background:var(--verde)}
+.tile.admin .tr{color:var(--verde-sec)}
+.tile.admin[aria-pressed="true"]{background:#007A57}
+.pwbox{background:#fff;color:#0B2F56;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;max-width:440px}
+.pwbox h2{margin:0;font-size:18px;color:#0B2F56}
+.pwbox .row{display:flex;gap:8px;flex-wrap:wrap}
+.pwbox input{flex:1 1 180px;min-width:0;min-height:48px;padding:10px 14px;border:1.5px solid #C5D2E0;border-radius:10px;font-size:18px;letter-spacing:2px;color:#0B2F56;background:#fff}
+.pwbox .hint{font-size:13px;color:#44597A;margin:0}
+.pwbox .err{color:#A33A47;font-weight:600;font-size:14px;margin:0}
+.login .foot{font-size:13px;color:#B4C4D8}
+.linkbtn{background:none;border:0;color:var(--acento);font-weight:600;text-decoration:underline;padding:0}
+
+/* Controles */
+.bar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end;margin-bottom:16px}
+.field{display:flex;flex-direction:column;gap:6px}
+.lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:1.5px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 14px;border-radius:10px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.seg button[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+.seg.phase button[aria-pressed="true"]{background:var(--verde);border-color:var(--verde);color:#fff}
+.seg button:disabled{opacity:.5;cursor:not-allowed}
+.adminnote{font-size:12px;font-weight:600;color:var(--verde);background:var(--verde-sec);padding:4px 10px;border-radius:999px;align-self:flex-start}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:18px;overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:12px 16px;font-weight:700;color:var(--muted);white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand)}
+.banner{padding:12px 14px;border-radius:12px;margin-bottom:14px;font-weight:500;background:var(--c-limp-bg);color:var(--c-limp-fg);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+
+/* Resumen del piso */
+.floor{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.floor-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px}
+.floor-head h2{margin:0;font-size:16px}
+.floor-head .big{font-size:30px;font-weight:800;color:var(--brand);font-variant-numeric:tabular-nums}
+.floor-head .big small{font-size:14px;font-weight:600;color:var(--muted)}
+.stack{display:flex;height:16px;border-radius:999px;overflow:hidden;background:var(--line);gap:2px}
+.stack span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;border:0}
+.chip svg{width:15px;height:15px}
+button.chip{cursor:pointer;outline-offset:2px}
+button.chip[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+
+/* Tarjetas de habitación */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.card .band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px}
+.card .num{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.card .st{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;text-align:right}
+.card .st svg{width:20px;height:20px;flex:none}
+.card .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.since{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.since.late{color:var(--bad);font-weight:700}
+.timebar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.timebar span{display:block;height:100%;background:var(--brand)}
+.timebar.late span{background:var(--bad)}
+.acts{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.btn{border:1.5px solid var(--ink);background:var(--surface);color:var(--ink);padding:12px;border-radius:10px;font-weight:700;min-height:48px;text-align:center}
+.btn.primary{background:var(--verde);border-color:var(--verde);color:#fff}
+.btn.warn{border-color:var(--bad);color:var(--bad)}
+.btn.small{min-height:40px;padding:8px 12px;font-size:13px;font-weight:600}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.note{color:var(--muted);font-size:13px;margin:0}
+.empty{background:var(--surface);border:1.5px dashed var(--line);border-radius:16px;padding:28px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+
+/* Indicadores */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
+.kpi h3{margin:0;font-size:14px;font-weight:600}
+.kpi .val{font-size:36px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi .meta{font-size:13px;color:var(--muted)}
+.pill{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;align-self:flex-start}
+.st-ok{background:var(--ok-bg);color:var(--ok-fg)} .st-bad{background:var(--bad-bg);color:var(--bad-fg)} .st-none{background:var(--none-bg);color:var(--none-fg)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+.panel h2{margin:0;font-size:16px}
+.panel p{margin:0}
+
+/* Tablas */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:10px 12px;text-align:left;font-size:13px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;color:var(--text)}
+th{background:var(--verde);color:#fff;font-weight:600;position:sticky;top:0}
+tbody tr:nth-child(even) td{background:var(--alt)}
+tr:last-child td{border-bottom:0}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+
+/* Formularios */
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.form input,.form select,.sheet input{min-height:44px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--alt);color:var(--ink);font-size:15px;width:100%;min-width:0;text-transform:none;letter-spacing:0}
+.ucell{display:flex;align-items:center;gap:8px}
+
+/* Hoja modal */
+.overlay{position:fixed;inset:0;background:rgba(11,47,86,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet{background:var(--surface);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 16px 24px;display:flex;flex-direction:column;gap:12px;max-height:90%;overflow:auto}
+@media (min-width:600px){ .overlay{align-items:center;padding:16px} .sheet{border-radius:18px} }
+.sheet h2{margin:0;font-size:18px}
+.sheet label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--verde);color:#fff;padding:12px 16px;border-radius:12px;font-weight:600;z-index:30;max-width:92%;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast.err{background:#A33A47}
+@media (prefers-reduced-motion: no-preference){ .btn,.seg button,.tile{transition:background .15s,border-color .15s} }
+@media (max-width:520px){ .login h1{font-size:24px} .who .txt{display:none} }
+</style>
+<style>html,body{margin:0;padding:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+
+<div id="login" class="login">
+  <div class="login-in">
+    <div class="band"><span class="org">Hotel Cumbre Andina</span><i></i></div>
+    <div>
+      <h1>Estado de habitación en tiempo real</h1>
+      <p class="lead">Toca tu usuario y escribe tu contraseña. Cada cambio queda registrado con tu nombre.</p>
+    </div>
+    <div id="tiles" class="tiles" role="group" aria-label="Usuarios"><p class="lead">Conectando…</p></div>
+    <div id="pwhost"></div>
+    <div id="loginfoot" class="foot"></div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top"><div class="top-in">
+    <div class="mark"><span class="org">Hotel Cumbre Andina</span><span class="app">Estado de habitación</span><span class="sub">Piso 4 · Piloto del cuello de botella N.º 34</span></div>
+    <div class="top-right">
+      <span id="conn" class="conn"><i></i><span>Conectando…</span></span>
+      <div id="who" class="who"></div>
+      <button class="tbtn" id="btn-acc" type="button">Mi contraseña</button>
+      <button class="tbtn" id="btn-out" type="button">Salir</button>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <div class="bar" id="bar"></div>
+    <div id="banner"></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <section id="view"></section>
+  </main>
+</div>
+<div id="modal"></div>
+<div id="toast-host"></div>
+
+<script>
+/* Modo local: cuando la página se abre fuera de claude.ai, los datos se guardan en este navegador (localStorage). */
+(function(){
+  if(window.claude&&window.claude.use)return;
+  var KEY='cumbre_estado_hab_db', subs=[];
+  function all(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
+  function put(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
+  var data=all();
+  if(!data.users){data.users={
+    admin:{username:'admin',name:'Administrador',role:'admin',active:true,def:true,hash:'ae2a478da42aa7c58bf9e7131c350e610108d4900a4793f2fb7f937118b704e4'},
+    amallaves:{username:'amallaves',name:'Ama de llaves',role:'ama',active:true,def:true,hash:'7fea8782f389b73d167297540123dd1de40c57dac9f15c99b7ac44d5362b0a71'},
+    camarera:{username:'camarera',name:'Camarera',role:'camarera',active:true,def:true,hash:'e3f6de0560822ce54b4e28783c40df226230e1971b7b6170055f1e45637016e9'},
+    recepcion:{username:'recepcion',name:'Recepción',role:'recepcion',active:true,def:true,hash:'956cbcbe930cde092db647717816563eff634f538d98b4e4c9999472d4dc91a3'},
+    calidad:{username:'calidad',name:'Calidad / Gerencia',role:'calidad',active:true,def:true,hash:'358621408498edbf4191dc55df2ccefbac0bf3dab0212fd3e4b539eb819328c6'}};put(data)}
+  function coll(name){return all()[name]||{}}
+  function notify(){subs.forEach(function(f){try{f()}catch(e){}})}
+  window.addEventListener('storage',function(e){if(e.key===KEY)notify()});
+  function docRef(path){
+    var p=path.split('/'),c=p[0],id=p[1];
+    function snap(){var v=coll(c)[id];return {id:id,exists:v!==undefined,data:function(){return v}}}
+    return {
+      get:function(){return Promise.resolve(snap())},
+      set:function(obj){var d=all();d[c]=d[c]||{};d[c][id]=JSON.parse(JSON.stringify(obj));put(d);setTimeout(notify,0);return Promise.resolve()},
+      onSnapshot:function(fn){var run=function(){fn(snap())};subs.push(run);setTimeout(run,0);return function(){subs.splice(subs.indexOf(run),1)}}
+    };
+  }
+  function query(name,ord,lim){
+    return {
+      doc:function(id){return docRef(name+'/'+id)},
+      orderBy:function(f,dir){return query(name,{f:f,dir:dir},lim)},
+      limit:function(n){return query(name,ord,n)},
+      onSnapshot:function(fn){var run=function(){
+        var c=coll(name),docs=Object.keys(c).map(function(k){var v=c[k];return {id:k,data:function(){return v}}});
+        if(ord)docs.sort(function(a,b){var x=a.data()[ord.f],y=b.data()[ord.f];return (x<y?-1:x>y?1:0)*(ord.dir==='desc'?-1:1)});
+        if(lim)docs=docs.slice(0,lim);fn({docs:docs})};
+        subs.push(run);setTimeout(run,0);return function(){subs.splice(subs.indexOf(run),1)}}
+    };
+  }
+  var localDb={doc:docRef,collection:function(n){return query(n)}};
+  var localDl={save:function(o){var b=new Blob([o.data],{type:'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);return Promise.resolve()}};
+  window.claude={use:function(n){return Promise.resolve(n==='db'?localDb:n==='downloads'?localDl:null)}};
+})();
+</script>
+<script>
+/* ---------- Configuración ---------- */
+var ROOMS=['401','402','403','404','405','406','407','408','409','410'];
+var ICON={
+  sucia:'<path d="M12 3c3 4.5 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 3-6.5 6-11z"/>',
+  limp:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  insp:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+  lista:'<path d="M4.5 12.5l5 5 10-11"/>',
+  ocup:'<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/>',
+  bloq:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'
+};
+var STATES=[
+  {k:'Sucia',cls:'sucia'},
+  {k:'En limpieza',cls:'limp'},
+  {k:'Limpia por inspeccionar',cls:'insp'},
+  {k:'Lista',cls:'lista'},
+  {k:'Ocupada',cls:'ocup'},
+  {k:'Bloqueada o por verificar',cls:'bloq'}
+];
+var ROLES=[
+  {k:'camarera',t:'Camarera'},
+  {k:'ama',t:'Ama de llaves'},
+  {k:'recepcion',t:'Recepción'},
+  {k:'calidad',t:'Calidad / Gerencia'}
+];
+var ROLE_ADMIN={k:'admin',t:'Administrador'};
+var FASES=[{k:'linea_base',t:'Línea base'},{k:'piloto',t:'Piloto'}];
+var DEFAULT_PW='12345';
+var TRANS={
+  'Sucia':[{to:'En limpieza',t:'Empezar limpieza',roles:['camarera','ama'],main:true},{to:'Bloqueada o por verificar',t:'Bloquear o verificar',roles:['ama','recepcion'],warn:true}],
+  'En limpieza':[{to:'Limpia por inspeccionar',t:'Terminé la limpieza',roles:['camarera','ama'],main:true},{to:'Bloqueada o por verificar',t:'Bloquear o verificar',roles:['ama','recepcion'],warn:true}],
+  'Limpia por inspeccionar':[{to:'Lista',t:'Marcar lista',roles:['ama'],main:true,lag:true},{to:'Sucia',t:'Rechazar: volver a limpiar',roles:['ama'],warn:true}],
+  'Lista':[{to:'Ocupada',t:'Check-in',roles:['recepcion'],main:true},{to:'Bloqueada o por verificar',t:'Bloquear o verificar',roles:['ama','recepcion'],warn:true}],
+  'Ocupada':[{to:'Sucia',t:'Check-out',roles:['recepcion'],main:true}],
+  'Bloqueada o por verificar':[{to:'Lista',t:'Liberar como lista',roles:['ama'],main:true},{to:'Sucia',t:'Liberar para limpieza',roles:['ama','recepcion']}]
+};
+var LATE={'Sucia':45,'En limpieza':40,'Limpia por inspeccionar':5};
+
+/* ---------- Estado ---------- */
+var db=null, userCap=null, canWrite=true, connected=false, isOwner=false;
+var rooms={}, logs=[], users={}, fase='linea_base';
+var session=load('cb_user')||'', actRole=load('cb_actrole')||'ama', tab='hab', range='todo', busy=false, filterState=null;
+var loaded={rooms:false,log:false,users:false,timeout:false}, pick=null, loginErr='';
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function save(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
+function me(){var u=users[session];return u&&u.active!==false?u:null}
+function isAdmin(){var u=me();return !!(u&&u.role==='admin')}
+function role(){var u=me();if(!u)return null;return u.role==='admin'?actRole:u.role}
+function person(){var u=me();return u?u.name:''}
+function canAct(){return !!(db&&canWrite&&me())}
+
+/* ---------- Utilidades ---------- */
+function h(tag,attrs){
+  var el=document.createElement(tag);
+  if(attrs){for(var k in attrs){var v=attrs[k]; if(v==null||v===false)continue;
+    if(k==='class')el.className=v; else if(k==='text')el.textContent=v;
+    else if(k.slice(0,2)==='on')el.addEventListener(k.slice(2),v); else el.setAttribute(k,v===true?'':v);}}
+  for(var i=2;i<arguments.length;i++){var c=arguments[i]; if(c==null||c===false)continue; el.appendChild(typeof c==='string'?document.createTextNode(c):c);}
+  return el;
+}
+function icon(cls){var s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','2');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=ICON[cls]||'';return s}
+function stInfo(k){for(var i=0;i<STATES.length;i++)if(STATES[i].k===k)return STATES[i];return null}
+function paint(el,cls){el.style.background='var(--c-'+cls+'-bg)';el.style.color='var(--c-'+cls+'-fg)';return el}
+function mins(ms){return Math.max(0,Math.floor((Date.now()-ms)/60000))}
+function fmtDur(m){if(m<60)return m+' min';var hh=Math.floor(m/60);return hh+' h '+(m%60)+' min'}
+function pad(n){return n<10?'0'+n:''+n}
+function fmtDT(ms){var d=new Date(ms);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())}
+function dayKey(ms){var d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function initials(n){n=(n||'?').trim().split(/\s+/);return ((n[0]||'?')[0]+(n.length>1?n[n.length-1][0]:'')).toUpperCase()}
+function avatar(u,sm){return h('span',{class:'av r-'+(u.role||'camarera')+(sm?' sm':''),'aria-hidden':'true',text:initials(u.name)})}
+function roleName(k){if(k==='admin')return ROLE_ADMIN.t;for(var i=0;i<ROLES.length;i++)if(ROLES[i].k===k)return ROLES[i].t;return k||''}
+async function hashPw(u,p){
+  var b=new TextEncoder().encode('cumbre-andina|'+u+'|'+p);
+  var d=await crypto.subtle.digest('SHA-256',b);
+  return Array.from(new Uint8Array(d)).map(function(x){return x.toString(16).padStart(2,'0')}).join('');
+}
+function toast(msg,err){
+  var host=document.getElementById('toast-host');host.textContent='';
+  var t=h('div',{class:'toast'+(err?' err':''),role:'status',text:msg});host.appendChild(t);
+  setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t)},3800);
+}
+function closeModal(){document.getElementById('modal').textContent=''}
+function openSheet(title,desc,body){
+  var m=document.getElementById('modal');m.textContent='';
+  var sheet=h('div',{class:'sheet',role:'dialog','aria-modal':'true','aria-label':title},h('h2',{text:title}),desc?h('p',{class:'note',text:desc}):null,body,
+    h('button',{class:'btn small',type:'button',text:'Cancelar',onclick:closeModal}));
+  var ov=h('div',{class:'overlay',onclick:function(e){if(e.target===ov)closeModal()}},sheet);
+  m.appendChild(ov);
+  var f=sheet.querySelector('input,button');if(f)f.focus();
+}
+
+/* ---------- Acceso ---------- */
+function sortedUsers(){
+  var order={admin:0,ama:1,camarera:2,recepcion:3,calidad:4};
+  return Object.keys(users).map(function(k){return users[k]}).sort(function(a,b){return (order[a.role]-order[b.role])||String(a.name).localeCompare(b.name)});
+}
+function renderLogin(){
+  var t=document.getElementById('tiles');t.textContent='';
+  var list=sortedUsers().filter(function(u){return u.active!==false});
+  if(!db){t.appendChild(h('p',{class:'lead',text:loaded.timeout?'No hay conexión con la base de datos. Abre el enlace con tu sesión de Claude iniciada.':'Conectando…'}));}
+  else if(loaded.users&&!list.length){t.appendChild(h('p',{class:'lead',text:'Todavía no hay usuarios creados. Pide al administrador que los configure.'}));}
+  else if(!loaded.users){t.appendChild(h('p',{class:'lead',text:'Cargando usuarios…'}));}
+  list.forEach(function(u){
+    t.appendChild(h('button',{class:'tile'+(u.role==='admin'?' admin':''),type:'button','aria-pressed':String(pick===u.username),onclick:function(){pick=u.username;loginErr='';renderLogin();var i=document.getElementById('pw');if(i)i.focus()}},
+      avatar(u),h('span',{class:'tn',text:u.name}),h('span',{class:'tr',text:roleName(u.role)}),h('span',{class:'tu',text:'Usuario: '+u.username})));
+  });
+  var ph=document.getElementById('pwhost');ph.textContent='';
+  var pu=pick&&users[pick];
+  if(pu){
+    var inp=h('input',{id:'pw',type:'password',inputmode:'numeric',autocomplete:'current-password','aria-label':'Contraseña',placeholder:'Contraseña'});
+    var form=h('form',{class:'pwbox',onsubmit:function(e){e.preventDefault();doLogin(inp.value)}},
+      h('h2',{text:'Hola, '+pu.name}),
+      h('div',{class:'row'},inp,h('button',{class:'btn primary',type:'submit',text:'Ingresar'})),
+      loginErr?h('p',{class:'err',role:'alert',text:loginErr}):h('p',{class:'hint',text:'Usuario: '+pu.username}));
+    ph.appendChild(form);
+  }
+  var f=document.getElementById('loginfoot');f.textContent='';
+  if(isOwner&&db&&loaded.users){
+    f.appendChild(h('span',{text:'Eres el dueño de esta página. '}));
+    f.appendChild(h('button',{class:'linkbtn',type:'button',text:'Restablecer la contraseña de admin a 12345',onclick:ownerResetAdmin}));
+  }
+}
+async function doLogin(pw){
+  var u=users[pick];if(!u)return;
+  if(!pw){loginErr='Escribe la contraseña.';renderLogin();return}
+  var hs=await hashPw(u.username,pw);
+  if(hs!==u.hash){loginErr='La contraseña no coincide. Inténtalo de nuevo.';renderLogin();var i=document.getElementById('pw');if(i)i.focus();return}
+  session=u.username;save('cb_user',session);pick=null;loginErr='';
+  if(u.role!=='admin'){tab='hab'}
+  render();toast('Bienvenido, '+u.name);
+}
+function logout(){session='';save('cb_user',null);pick=null;tab='hab';render()}
+async function ownerResetAdmin(){
+  if(!db)return;
+  try{var hs=await hashPw('admin',DEFAULT_PW);
+    var cur=users.admin||{};
+    await db.doc('users/admin').set({username:'admin',name:cur.name||'Administrador',role:'admin',active:true,hash:hs,def:true,updatedAt:Date.now()});
+    toast('La contraseña de admin quedó en 12345');
+  }catch(e){toast('No se pudo restablecer.',true)}
+}
+
+/* ---------- Escritura ---------- */
+async function writeEvent(num,to,expectedFrom,extra){
+  if(!canAct()||busy)return;
+  busy=true;
+  try{
+    var ref=db.doc('rooms/'+num);
+    var snap=await ref.get();
+    var cur=snap.exists?snap.data().state:null;
+    if(expectedFrom!==undefined&&cur!==expectedFrom){toast('Otra persona cambió la habitación '+num+'. Revisa el estado actual.',true);return false}
+    var at=Date.now();
+    await ref.set({num:num,state:to,since:at,role:role(),person:person(),user:session});
+    var entry={type:'estado',room:num,from:cur,to:to,at:at,role:role(),person:person(),user:session,fase:fase};
+    if(isAdmin())entry.admin=true;
+    if(extra){for(var k in extra)entry[k]=extra[k]}
+    await db.collection('log').doc(at+'_'+num).set(entry);
+    toast('Habitación '+num+': '+to);
+    return true;
+  }catch(e){toast('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.',true);return false}
+  finally{busy=false}
+}
+async function writeLog(entry){
+  if(!canAct()||busy)return false;busy=true;
+  try{var at=Date.now();entry.at=at;entry.role=role();entry.person=person();entry.user=session;entry.fase=fase;if(isAdmin())entry.admin=true;
+    await db.collection('log').doc(at+'_'+entry.room+'_'+entry.type).set(entry);return true}
+  catch(e){toast('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.',true);return false}
+  finally{busy=false}
+}
+async function setFase(k){
+  if(!db||busy)return;busy=true;
+  try{await db.doc('config/fase').set({fase:k,by:session,at:Date.now()});toast('Fase: '+(k==='piloto'?'Piloto':'Línea base'))}
+  catch(e){toast('No se pudo cambiar la fase.',true)}finally{busy=false}
+}
+async function prepareFloor(){
+  if(!canAct()||busy)return;busy=true;
+  try{
+    for(var i=0;i<ROOMS.length;i++){await db.doc('rooms/'+ROOMS[i]).set({num:ROOMS[i],state:'Bloqueada o por verificar',since:Date.now(),role:role(),person:person(),user:session})}
+    toast('Piso preparado. El ama de llaves confirma el estado real de cada habitación.');
+  }catch(e){toast('No se pudo preparar el piso.',true)}finally{busy=false}
+}
+async function saveUser(u){await db.doc('users/'+u.username).set(u)}
+
+/* ---------- Diálogos ---------- */
+function askLag(num,from){
+  var chips=h('div',{class:'chips'});
+  [[0,'Ahora'],[5,'Hace 5 min'],[10,'Hace 10 min'],[15,'Hace 15 min'],[30,'Hace 30 min o más']].forEach(function(o){
+    chips.appendChild(h('button',{class:'btn',type:'button',text:o[1],onclick:async function(){closeModal();await writeEvent(num,'Lista',from,{lag:o[0]})}}));
+  });
+  openSheet('Habitación '+num+': marcar lista','¿Cuándo terminó la inspección? Este dato mide cuánto tarda el estado en reflejarse.',chips);
+}
+function askVerif(num){
+  var b=h('div',{class:'chips'},
+    h('button',{class:'btn primary',type:'button',text:'Coincide',onclick:async function(){closeModal();if(await writeLog({type:'verif',room:num,ok:true,state:(rooms[num]||{}).state||null}))toast('Verificación registrada: coincide')}}),
+    h('button',{class:'btn warn',type:'button',text:'No coincide',onclick:async function(){closeModal();if(await writeLog({type:'verif',room:num,ok:false,state:(rooms[num]||{}).state||null}))toast('Verificación registrada: no coincide')}}));
+  openSheet('Habitación '+num+': verificar','Mira la habitación. ¿El estado de la pantalla coincide con lo que ves?',b);
+}
+function askEspera(num){
+  var chips=h('div',{class:'chips'});
+  [5,10,15,25,40].forEach(function(m){
+    chips.appendChild(h('button',{class:'btn',type:'button',text:m+' min'+(m===40?' o más':''),onclick:async function(){closeModal();if(await writeLog({type:'espera',room:num,min:m}))toast('Espera registrada: '+m+' min')}}));
+  });
+  openSheet('Habitación '+num+': huésped esperando','Registra un check-in que tuvo que esperar porque la habitación no estaba lista. ¿Cuánto esperó?',chips);
+}
+function askCorrect(num){
+  var cur=(rooms[num]||{}).state;
+  var list=h('div',{class:'acts'});
+  STATES.forEach(function(s){
+    if(s.k===cur)return;
+    list.appendChild(h('button',{class:'btn',type:'button',text:s.k,onclick:async function(){closeModal();await writeEvent(num,s.k,cur,{corr:true})}}));
+  });
+  openSheet('Habitación '+num+': corregir estado','Úsalo solo si el estado de la pantalla no es el real. Queda marcado como corrección.',list);
+}
+function askPassword(){
+  var u=me();if(!u)return;
+  var a=h('input',{id:'pw-cur',type:'password',autocomplete:'current-password'});
+  var b=h('input',{id:'pw-new',type:'password',autocomplete:'new-password'});
+  var c=h('input',{id:'pw-new2',type:'password',autocomplete:'new-password'});
+  var err=h('p',{class:'note',role:'alert'});
+  var form=h('form',{class:'acts',onsubmit:async function(e){
+    e.preventDefault();err.textContent='';
+    if(await hashPw(u.username,a.value)!==u.hash){err.textContent='La contraseña actual no coincide.';return}
+    if(b.value.length<4){err.textContent='La nueva contraseña debe tener al menos 4 caracteres.';return}
+    if(b.value!==c.value){err.textContent='Las dos contraseñas nuevas no son iguales.';return}
+    try{var nu=Object.assign({},u,{hash:await hashPw(u.username,b.value),def:false,updatedAt:Date.now()});await saveUser(nu);closeModal();toast('Contraseña actualizada')}
+    catch(x){err.textContent='No se pudo guardar. Revisa tu conexión.'}
+  }},
+    h('label',null,'Contraseña actual',a),h('label',null,'Nueva contraseña',b),h('label',null,'Repite la nueva contraseña',c),err,
+    h('button',{class:'btn primary',type:'submit',text:'Guardar contraseña'}));
+  openSheet('Cambiar mi contraseña','Usuario: '+u.username,form);
+}
+
+/* ---------- Cálculos ---------- */
+function filtered(){
+  var today=dayKey(Date.now());
+  return logs.filter(function(l){return l.fase===fase&&(range==='todo'||dayKey(l.at)===today)});
+}
+function computeKpis(ls){
+  var lags=ls.filter(function(l){return l.type==='estado'&&l.to==='Lista'&&typeof l.lag==='number'}).map(function(l){return l.lag});
+  var ver=ls.filter(function(l){return l.type==='verif'});
+  var okc=ver.filter(function(l){return l.ok}).length;
+  var esp=ls.filter(function(l){return l.type==='espera'});
+  var ev=ls.filter(function(l){return l.type==='estado'}).sort(function(a,b){return a.at-b.at});
+  var lastSucia={},lastInsp={},cyc=[],wait=[];
+  ev.forEach(function(l){
+    if(l.to==='Sucia')lastSucia[l.room]=l.at;
+    if(l.to==='Limpia por inspeccionar')lastInsp[l.room]=l.at;
+    if(l.to==='Lista'){
+      if(lastSucia[l.room]!=null){cyc.push((l.at-lastSucia[l.room])/60000);lastSucia[l.room]=null}
+      if(lastInsp[l.room]!=null){wait.push((l.at-lastInsp[l.room])/60000);lastInsp[l.room]=null}
+    }
+  });
+  var avg=function(a){return a.length?a.reduce(function(x,y){return x+y},0)/a.length:null};
+  return {lagAvg:avg(lags),lagN:lags.length,conc:ver.length?okc/ver.length*100:null,verN:ver.length,esperas:esp.length,
+          cycAvg:avg(cyc),cycN:cyc.length,waitAvg:avg(wait),waitN:wait.length};
+}
+function logRole(l){return roleName(l.role)+(l.admin?' (admin)':'')}
+function csvEsc(v){v=v==null?'':String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function buildCsv(){
+  var rows=[['fecha_hora','fase','tipo','habitacion','estado_anterior','estado_nuevo','rol','persona','usuario','minutos_desde_fin_inspeccion','verificacion','espera_huesped_min','nota']];
+  logs.slice().sort(function(a,b){return a.at-b.at}).forEach(function(l){
+    rows.push([fmtDT(l.at),l.fase==='piloto'?'Piloto':'Línea base',l.type==='estado'?'Cambio de estado':(l.type==='verif'?'Verificación':'Espera de huésped'),l.room,
+      l.from||'',l.to||'',logRole(l),l.person||'',l.user||'',typeof l.lag==='number'?l.lag:'',l.type==='verif'?(l.ok?'Coincide':'No coincide'):'',l.type==='espera'?l.min:'',l.corr?'Corrección':'']);
+  });
+  return '﻿'+rows.map(function(r){return r.map(csvEsc).join(',')}).join('\r\n');
+}
+
+/* ---------- Vistas ---------- */
+function renderChrome(){
+  var u=me();
+  var w=document.getElementById('who');w.textContent='';
+  w.appendChild(avatar(u,true));
+  w.appendChild(h('span',{class:'txt'},h('span',{class:'nm',text:u.name}),h('br'),h('span',{class:'rl',text:roleName(u.role)})));
+  var bar=document.getElementById('bar');bar.textContent='';
+  if(isAdmin()){
+    var r=h('div',{class:'seg',role:'group','aria-labelledby':'lbl-rol'});
+    ROLES.forEach(function(o){r.appendChild(h('button',{type:'button','aria-pressed':String(actRole===o.k),text:o.t,onclick:function(){actRole=o.k;save('cb_actrole',o.k);render()}}))});
+    bar.appendChild(h('div',{class:'field'},h('span',{class:'lbl',id:'lbl-rol'},'Ver y actuar como'),r,h('span',{class:'adminnote',text:'Panel de administrador: los cambios quedan con tu nombre'})));
+  }
+  var f=h('div',{class:'seg phase',role:'group','aria-labelledby':'lbl-fase'});
+  var may=isAdmin()||role()==='ama'||role()==='calidad';
+  FASES.forEach(function(o){f.appendChild(h('button',{type:'button','aria-pressed':String(fase===o.k),text:o.t,disabled:(!may||!canAct())&&fase!==o.k,onclick:function(){if(fase!==o.k)setFase(o.k)}}))});
+  bar.appendChild(h('div',{class:'field'},h('span',{class:'lbl',id:'lbl-fase'},'Fase de medición'),f));
+  var tabs=document.getElementById('tabs');tabs.textContent='';
+  var T=[['hab','Habitaciones'],['ind','Indicadores'],['his','Historial']];
+  if(isAdmin())T.push(['usr','Usuarios']);
+  if(!T.some(function(o){return o[0]===tab}))tab='hab';
+  T.forEach(function(o){tabs.appendChild(h('button',{type:'button',role:'tab','aria-selected':String(tab===o[0]),text:o[1],onclick:function(){tab=o[0];render()}}))});
+  var b=document.getElementById('banner');b.textContent='';
+  if(db&&!canWrite)b.appendChild(h('div',{class:'banner',text:'Solo puedes mirar. Pide al dueño de la página permiso de colaborador para registrar cambios.'}));
+  else if(u.def)b.appendChild(h('div',{class:'banner'},h('span',{text:'Tu contraseña todavía es la inicial (12345). Te recomendamos cambiarla.'}),h('button',{class:'btn small',type:'button',text:'Cambiar ahora',onclick:askPassword})));
+  var c=document.getElementById('conn');c.className='conn'+(connected?' on':'');c.lastChild.textContent=connected?'En línea':(loaded.timeout?'Sin conexión':'Conectando…');
+}
+function viewRooms(){
+  var v=h('div');
+  var counts={};STATES.forEach(function(s){counts[s.k]=0});
+  ROOMS.forEach(function(n){var s=(rooms[n]||{}).state;if(s&&counts[s]!=null)counts[s]++});
+  var any=ROOMS.some(function(n){return rooms[n]});
+  if(!any&&loaded.rooms){
+    v.appendChild(h('div',{class:'empty'},h('p',{text:'Todavía no hay habitaciones registradas en el piso 4.'}),
+      h('button',{class:'btn primary',type:'button',text:'Preparar piso 4 (401 a 410)',disabled:!canAct(),onclick:prepareFloor}),
+      h('p',{class:'note',text:'Todas empiezan como «Bloqueada o por verificar». El ama de llaves confirma el estado real de cada una.'})));
+    return v;
+  }
+  if(!any){v.appendChild(h('div',{class:'empty',text:'Cargando habitaciones…'}));return v}
+  var floor=h('div',{class:'floor'});
+  floor.appendChild(h('div',{class:'floor-head'},h('h2',{text:'Piso 4 ahora'}),
+    h('span',{class:'big'},String(counts['Lista']),h('small',{text:' de '+ROOMS.length+' listas para vender'}))));
+  var stack=h('div',{class:'stack',role:'img','aria-label':STATES.map(function(s){return s.k+': '+counts[s.k]}).join(', ')});
+  STATES.forEach(function(s){if(counts[s.k]){var sp=h('span');sp.style.flex=String(counts[s.k]);sp.style.background='var(--c-'+s.cls+'-bg)';sp.style.boxShadow='inset 0 0 0 1px var(--c-'+s.cls+'-fg)';stack.appendChild(sp)}});
+  floor.appendChild(stack);
+  var leg=h('div',{class:'legend',role:'group','aria-label':'Filtrar por estado'});
+  STATES.forEach(function(s){
+    var c=paint(h('button',{class:'chip',type:'button','aria-pressed':String(filterState===s.k),onclick:function(){filterState=filterState===s.k?null:s.k;render()}},icon(s.cls),s.k+': '+counts[s.k]),s.cls);
+    leg.appendChild(c);
+  });
+  floor.appendChild(leg);
+  if(filterState)floor.appendChild(h('p',{class:'note'},'Mostrando solo «'+filterState+'». ',h('button',{class:'linkbtn',type:'button',style:'color:var(--link)',text:'Ver todas',onclick:function(){filterState=null;render()}})));
+  v.appendChild(floor);
+  var g=h('div',{class:'grid'});
+  ROOMS.forEach(function(n){if(!filterState||(rooms[n]||{}).state===filterState)g.appendChild(roomCard(n))});
+  v.appendChild(g);
+  v.appendChild(h('p',{class:'note',style:'margin-top:12px',text:'El tiempo en rojo indica que la habitación lleva demasiado en ese estado y necesita atención.'}));
+  return v;
+}
+function roomCard(n){
+  var r=rooms[n]; var s=r?stInfo(r.state):null; var R=role();
+  var card=h('article',{class:'card','aria-label':'Habitación '+n});
+  var band=h('div',{class:'band'},h('span',{class:'num',text:n}),h('span',{class:'st'},s?icon(s.cls):null,r?r.state:'Sin registro'));
+  if(s)paint(band,s.cls);
+  card.appendChild(band);
+  var body=h('div',{class:'body'});card.appendChild(body);
+  if(!r)return card;
+  var m=mins(r.since);var lim=LATE[r.state];var late=lim!=null&&m>=lim;
+  body.appendChild(h('div',{class:'since'+(late?' late':''),text:(late?'Atención: ':'')+'hace '+fmtDur(m)+' en este estado'}));
+  if(lim!=null){var tb=h('div',{class:'timebar'+(late?' late':''),'aria-hidden':'true'},h('span'));tb.firstChild.style.width=Math.min(100,Math.round(m/lim*100))+'%';body.appendChild(tb)}
+  if(r.person)body.appendChild(h('div',{class:'since',text:'Último cambio: '+r.person+' · '+roleName(r.role)}));
+  var acts=h('div',{class:'acts'});
+  (TRANS[r.state]||[]).forEach(function(t){
+    if(t.roles.indexOf(R)<0)return;
+    acts.appendChild(h('button',{class:'btn'+(t.main?' primary':(t.warn?' warn':'')),type:'button',text:t.t,disabled:!canAct(),
+      onclick:function(){if(t.lag)askLag(n,r.state);else writeEvent(n,t.to,r.state)}}));
+  });
+  if(!acts.childNodes.length)acts.appendChild(h('p',{class:'note',text:R==='calidad'?'Solo consulta y verificación.':'Sin pasos para '+roleName(R).toLowerCase()+' en este estado.'}));
+  body.appendChild(acts);
+  var links=h('div',{class:'links'});
+  if(R==='recepcion')links.appendChild(h('button',{class:'btn small',type:'button',text:'Huésped esperando',disabled:!canAct(),onclick:function(){askEspera(n)}}));
+  if(R==='ama'||R==='calidad')links.appendChild(h('button',{class:'btn small',type:'button',text:'Verificar',disabled:!canAct(),onclick:function(){askVerif(n)}}));
+  if(R==='ama')links.appendChild(h('button',{class:'btn small',type:'button',text:'Corregir',disabled:!canAct(),onclick:function(){askCorrect(n)}}));
+  if(links.childNodes.length)body.appendChild(links);
+  return card;
+}
+function kpiTile(title,val,unit,meta,ok,n){
+  var st=val==null?['st-none','Sin datos']:(ok?['st-ok','Cumple la meta']:['st-bad','No cumple la meta']);
+  return h('div',{class:'kpi'},h('h3',{text:title}),
+    h('div',{class:'val',text:val==null?'—':(Math.round(val*10)/10).toString().replace('.',',')+unit}),
+    h('div',{class:'meta',text:meta+' · '+n+' registro'+(n===1?'':'s')}),
+    h('span',{class:'pill '+st[0],text:st[1]}));
+}
+function viewInd(){
+  var v=h('div');
+  var ls=filtered(),k=computeKpis(ls);
+  v.appendChild(h('div',{class:'row-actions'},
+    h('div',{class:'seg'},
+      h('button',{type:'button','aria-pressed':String(range==='todo'),text:'Todos los días',onclick:function(){range='todo';render()}}),
+      h('button',{type:'button','aria-pressed':String(range==='hoy'),text:'Solo hoy',onclick:function(){range='hoy';render()}})),
+    h('span',{class:'note',text:'Fase mostrada: '+(fase==='piloto'?'Piloto':'Línea base')})));
+  var g=h('div',{class:'kpis'});
+  g.appendChild(kpiTile('Tiempo en que «Lista» se refleja tras la inspección',k.lagAvg,' min','Meta: 5 min o menos',k.lagAvg!=null&&k.lagAvg<=5,k.lagN));
+  g.appendChild(kpiTile('Concordancia entre pantalla y habitación',k.conc,' %','Meta: 98 % o más',k.conc!=null&&k.conc>=98,k.verN));
+  g.appendChild(h('div',{class:'kpi'},h('h3',{text:'Check-ins con espera por habitación no lista'}),
+    h('div',{class:'val',text:String(k.esperas)}),h('div',{class:'meta',text:'Meta: 0 · '+k.esperas+' registro'+(k.esperas===1?'':'s')}),
+    h('span',{class:'pill '+(k.esperas===0?'st-ok':'st-bad'),text:k.esperas===0?'Cumple la meta':'No cumple la meta'})));
+  v.appendChild(g);
+  v.appendChild(h('div',{class:'panel'},h('h2',{text:'Tiempos del flujo'}),
+    h('p',{class:'note',text:'Calculados con las horas de cada cambio de estado.'}),
+    h('p',{text:'Sucia hasta Lista: '+(k.cycAvg==null?'sin datos':fmtDur(Math.round(k.cycAvg))+' en promedio ('+k.cycN+' ciclos)')}),
+    h('p',{text:'Limpia por inspeccionar hasta Lista: '+(k.waitAvg==null?'sin datos':fmtDur(Math.round(k.waitAvg))+' en promedio ('+k.waitN+' casos)')})));
+  v.appendChild(h('p',{class:'note',text:'Para comparar, registra tres días en «Línea base», cambia a «Piloto» y revisa estos mismos tres indicadores.'}));
+  return v;
+}
+function viewHis(){
+  var v=h('div');
+  v.appendChild(h('div',{class:'row-actions'},
+    h('button',{class:'btn small',type:'button',text:'Descargar CSV para Excel',onclick:doDownload}),
+    h('button',{class:'btn small',type:'button',text:'Copiar datos',onclick:doCopy}),
+    h('span',{class:'note',text:logs.length+' registro'+(logs.length===1?'':'s')+' en total'})));
+  if(!logs.length){v.appendChild(h('div',{class:'empty',text:'Aún no hay cambios registrados.'}));return v}
+  var tb=h('tbody');
+  logs.slice(0,200).forEach(function(l){
+    var det=l.type==='estado'?((l.from||'—')+' → '+l.to+(l.corr?' (corrección)':'')+(typeof l.lag==='number'?' · inspección hace '+l.lag+' min':'')):
+            (l.type==='verif'?('Verificación: '+(l.ok?'coincide':'no coincide')):('Huésped esperó '+l.min+' min'));
+    tb.appendChild(h('tr',null,h('td',{text:fmtDT(l.at)}),h('td',{text:l.fase==='piloto'?'Piloto':'Línea base'}),h('td',{text:l.room}),h('td',{text:det}),h('td',{text:logRole(l)}),h('td',{text:l.person||'—'})));
+  });
+  var t=h('table',null,h('thead',null,h('tr',null,h('th',{text:'Fecha y hora'}),h('th',{text:'Fase'}),h('th',{text:'Hab.'}),h('th',{text:'Detalle'}),h('th',{text:'Rol'}),h('th',{text:'Persona'}))),tb);
+  v.appendChild(h('div',{class:'tbl-wrap'},t));
+  if(logs.length>200)v.appendChild(h('p',{class:'note',text:'Se muestran los 200 más recientes. El archivo descargado incluye todos.'}));
+  return v;
+}
+function viewUsers(){
+  var v=h('div');
+  var nm=h('input',{id:'nu-name',type:'text',maxlength:'40',placeholder:'Ej.: Marta Quispe'});
+  var un=h('input',{id:'nu-user',type:'text',maxlength:'24',placeholder:'Ej.: marta',autocapitalize:'none'});
+  var rl=h('select',{id:'nu-role'});
+  ROLES.concat([ROLE_ADMIN]).forEach(function(o){rl.appendChild(h('option',{value:o.k,text:o.t}))});
+  var form=h('form',{class:'form',onsubmit:async function(e){
+    e.preventDefault();
+    var name=nm.value.trim(),user=un.value.trim().toLowerCase();
+    if(!name||!user){toast('Escribe el nombre y el usuario.',true);return}
+    if(!/^[a-z0-9._-]{3,24}$/.test(user)){toast('El usuario solo lleva letras sin tilde, números, punto o guion (3 a 24).',true);return}
+    if(users[user]){toast('Ese usuario ya existe.',true);return}
+    try{await saveUser({username:user,name:name,role:rl.value,active:true,hash:await hashPw(user,DEFAULT_PW),def:true,updatedAt:Date.now()});
+      nm.value='';un.value='';toast('Usuario creado con contraseña 12345')}
+    catch(x){toast('No se pudo crear el usuario.',true)}
+  }},h('label',null,'Nombre',nm),h('label',null,'Usuario',un),h('label',null,'Rol',rl),h('button',{class:'btn primary',type:'submit',text:'Crear usuario'}));
+  v.appendChild(h('div',{class:'panel'},h('h2',{text:'Nuevo usuario'}),h('p',{class:'note',text:'Todo usuario nuevo entra con la contraseña 12345 y puede cambiarla desde «Mi contraseña».'}),form));
+  var tb=h('tbody');
+  sortedUsers().forEach(function(u){
+    var self=u.username===session;
+    tb.appendChild(h('tr',null,
+      h('td',null,h('span',{class:'ucell'},avatar(u,true),u.name)),
+      h('td',{text:u.username}),h('td',{text:roleName(u.role)}),
+      h('td',null,h('span',{class:'pill '+(u.active===false?'st-none':'st-ok'),text:u.active===false?'Inactivo':'Activo'})),
+      h('td',{text:u.def?'Inicial (12345)':'Personalizada'}),
+      h('td',null,h('span',{class:'links'},
+        h('button',{class:'btn small',type:'button',text:'Restablecer a 12345',onclick:async function(){try{await saveUser(Object.assign({},u,{hash:await hashPw(u.username,DEFAULT_PW),def:true,updatedAt:Date.now()}));toast('Contraseña de '+u.name+' restablecida a 12345')}catch(x){toast('No se pudo restablecer.',true)}}}),
+        self?null:h('button',{class:'btn small'+(u.active===false?'':' warn'),type:'button',text:u.active===false?'Activar':'Desactivar',onclick:async function(){try{await saveUser(Object.assign({},u,{active:u.active===false,updatedAt:Date.now()}));toast(u.name+(u.active===false?' activado':' desactivado'))}catch(x){toast('No se pudo cambiar.',true)}}})))));
+  });
+  var t=h('table',null,h('thead',null,h('tr',null,h('th',{text:'Nombre'}),h('th',{text:'Usuario'}),h('th',{text:'Rol'}),h('th',{text:'Estado'}),h('th',{text:'Contraseña'}),h('th',{text:'Acciones'}))),tb);
+  v.appendChild(h('div',{class:'tbl-wrap'},t));
+  return v;
+}
+async function doDownload(){
+  try{
+    var dl=await claude.use('downloads');
+    if(!dl){toast('La descarga no está disponible aquí. Usa «Copiar datos».',true);return}
+    await dl.save({filename:'registro_estado_habitacion.csv',data:buildCsv()});
+    toast('Archivo listo');
+  }catch(e){ if(e&&e.code==='declined')return; toast('No se pudo descargar. Usa «Copiar datos».',true)}
+}
+async function doCopy(){
+  try{await navigator.clipboard.writeText(buildCsv());toast('Datos copiados. Pégalos en Excel.')}
+  catch(e){toast('No se pudo copiar en este navegador.',true)}
+}
+function render(){
+  var keep={},ids=['nu-name','nu-user','nu-role','pw'],act=document.activeElement&&document.activeElement.id;
+  ids.forEach(function(i){var e=document.getElementById(i);if(e)keep[i]=e.value});
+  renderInner();
+  ids.forEach(function(i){var e=document.getElementById(i);if(e&&keep[i]!=null)e.value=keep[i]});
+  if(act&&ids.indexOf(act)>=0){var f=document.getElementById(act);if(f)f.focus()}
+}
+function renderInner(){
+  var logged=!!me();
+  document.getElementById('login').hidden=logged;
+  document.getElementById('app').hidden=!logged;
+  if(!logged){renderLogin();return}
+  renderChrome();
+  var v=document.getElementById('view');v.textContent='';
+  v.appendChild(tab==='hab'?viewRooms():tab==='ind'?viewInd():tab==='his'?viewHis():viewUsers());
+}
+
+/* ---------- Conexión ---------- */
+async function start(){
+  render();
+  var timer=setTimeout(function(){loaded.timeout=true;if(!connected)render()},10000);
+  try{db=await claude.use('db');userCap=await claude.use('user')}catch(e){db=null}
+  if(!db){loaded.timeout=true;render();return}
+  try{if(userCap){isOwner=!!(await userCap.isOwner());var cw=userCap.can?await userCap.can('data.write'):null;if(cw===false)canWrite=false}}catch(e){}
+  db.collection('users').onSnapshot(function(snap){
+    users={};snap.docs.forEach(function(d){var x=d.data();if(x&&x.username)users[x.username]=x});loaded.users=true;
+    if(session&&!me()){session='';save('cb_user',null)}
+    if(!document.getElementById('modal').firstChild||!me())render();
+  },function(){loaded.timeout=true;render()});
+  db.collection('rooms').onSnapshot(function(snap){
+    connected=true;clearTimeout(timer);
+    rooms={};snap.docs.forEach(function(d){rooms[d.id]=d.data()});loaded.rooms=true;render();
+  },function(){loaded.timeout=true;render()});
+  db.collection('log').orderBy('at','desc').limit(1000).onSnapshot(function(snap){
+    logs=snap.docs.map(function(d){return d.data()});loaded.log=true;render();
+  },function(){});
+  db.doc('config/fase').onSnapshot(function(d){if(d.exists&&d.data().fase)fase=d.data().fase;render()},function(){});
+  setInterval(function(){if(me()&&tab==='hab'&&!document.getElementById('modal').firstChild)render()},30000);
+}
+document.getElementById('btn-out').addEventListener('click',logout);
+document.getElementById('btn-acc').addEventListener('click',askPassword);
+start();
+</script>
+
+</body>
+</html>
