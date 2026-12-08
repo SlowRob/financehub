@@ -245,6 +245,17 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .emb{width:50px;height:50px;border-radius:14px;border:1.5px dashed var(--br);background:var(--sf2);font-size:25px;display:grid;place-items:center;flex:none;padding:0}
 button.ic{border:0;padding:0;font-size:20px}
 .emgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.emgrid button{border:0;background:var(--sf2);border-radius:12px;font-size:24px;aspect-ratio:1;display:grid;place-items:center;padding:0}
+
+/* Plan de 12 meses */
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:340px){.mgrid{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:760px){.mgrid{grid-template-columns:repeat(6,1fr)}}
+.mcal{border:1.5px solid var(--fr);background:var(--sf);border-radius:14px;padding:10px 4px 9px;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--tx)}
+.mcal b{font-size:15px}.mcal .yr{font-size:11px;color:var(--mu)}.mcal .st{font-size:11px;padding:2px 8px;margin-top:4px}
+.mcal.on{border-color:var(--br);background:var(--brs);color:var(--brt)}
+.wrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--bd)}
+.wrow input,.wrow select{margin:0;flex:1 1 40%;min-width:0;padding:10px 12px}
+.wsum{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--bd);font-size:14.5px}.wsum:last-child{border-bottom:0}
 #toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:11px 18px;border-radius:999px;font-size:14px;font-weight:700;z-index:50;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
 
@@ -314,6 +325,7 @@ button.ic{border:0;padding:0;font-size:20px}
 <!-- Plan del mes -->
 <div class="sheet page" id="sp"><div>
   <div class="ph"><button class="ib back" aria-label="Volver"><span data-i="left"></span></button><h1>Plan del mes</h1><button class="addb" id="padd" aria-label="Agregar concepto"><span data-i="plus"></span></button></div>
+  <section id="p12" style="display:flex;flex-direction:column;gap:12px" aria-label="Plan de 12 meses"></section>
   <div class="mnav"><button class="ib sm" id="pprev" aria-label="Mes anterior"><span data-i="left"></span></button><b class="mpill" id="pmL"></b><button class="ib sm" id="pnext" aria-label="Mes siguiente"><span data-i="right"></span></button></div>
   <div id="pbody" style="display:flex;flex-direction:column;gap:14px"></div>
 </div></div>
@@ -443,6 +455,20 @@ button.ic{border:0;padding:0;font-size:20px}
   <div class="mh2"><button class="ghost" id="empC">Cancelar</button><b>Elige un emoji</b><span></span></div>
   <div class="emgrid" id="empG"></div>
   <div><label for="empV">O escribe o pega cualquier emoji</label><div class="row" style="gap:10px"><input id="empV" placeholder="😀" autocomplete="off" style="margin:0;text-align:center;font-size:22px"><button class="save" id="empOk" style="width:auto;margin:0;padding:14px 22px">Usar</button></div></div>
+</div></div>
+
+<div class="sheet modal" id="wz"><div>
+  <div class="mh2"><button class="ghost" id="wzX">Cancelar</button><b id="wzT">Test financiero</b><span class="sm" id="wzN"></span></div>
+  <div class="mbar"><i id="wzBar" style="background:var(--br)"></i></div>
+  <div id="wzB" style="display:flex;flex-direction:column;gap:12px"></div>
+  <div class="row" style="gap:10px"><button class="save sec" id="wzPrev">Atrás</button><button class="save" id="wzNext">Siguiente</button></div>
+</div></div>
+<div class="sheet modal" id="pjs"><div>
+  <div class="mh2"><button class="ghost" id="pjsC">Cancelar</button><b>Pegar plan</b><span></span></div>
+  <p class="sm" style="margin:0;line-height:1.45">Pega el plan en formato JSON, con "anio", "pagosFijos" y "meses". Se guarda solo en tu cuenta.</p>
+  <textarea id="pjsV" aria-label="Plan en formato JSON" placeholder='{"anio": 2027, "pagosFijos": [], "meses": {}}' style="min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px"></textarea>
+  <div class="aumsg" id="pjsM"></div>
+  <button class="save" id="pjsOk">Guardar plan</button>
 </div></div>
 
 <!-- Cuenta y seguridad -->
@@ -707,7 +733,7 @@ const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,a
 let UID=null;const LK=()=>"fh_"+UID;
 const clean=()=>JSON.parse(JSON.stringify(S));let q=Promise.resolve();
 const sy=(ok)=>{$("sync").textContent=ok?"● Sincronizado":navigator.onLine?"● Sin sincronizar":"● Sin conexión";$("sync").style.color=ok?"var(--em)":"var(--ro)"};
-const norm=d=>({accounts:d.accounts||[],txs:d.txs||[],budgets:d.budgets||{},custom:d.custom||[],catEmoji:d.catEmoji||{},rec:d.rec||[],plan:d.plan||{},planSeeded:d.planSeeded,v:d.v,ts:d.ts});
+const norm=d=>({accounts:d.accounts||[],txs:d.txs||[],budgets:d.budgets||{},custom:d.custom||[],catEmoji:d.catEmoji||{},plan12:d.plan12||null,rec:d.rec||[],plan:d.plan||{},planSeeded:d.planSeeded,v:d.v,ts:d.ts});
 const keepLocal=()=>{try{if(UID)localStorage.setItem(LK(),JSON.stringify(S))}catch(e){}};
 function push(){if(!UID)return q;const u=UID,d=clean();
   q=q.then(()=>sb.from("fh_state").upsert({user_id:u,data:d,updated_at:new Date().toISOString()})).then(r=>{if(r&&r.error)throw r.error;sy(true)}).catch(()=>sy(false));
@@ -882,6 +908,7 @@ function pVer(p){const C=p.items.filter(i=>i.k==="tarjeta"),all=C.every(i=>i.nex
  const cls=!all||!lim?"sf2":tn<=lim?"oks":"bads";
  return `<div class="note" style="margin-top:12px;background:var(--${cls})"><div><b>${!lim?"Fija el tope de mínimos":!all?"Esperando los extractos":tn<=lim?"No hace falta diferir":"Revisa si conviene diferir"}</b><span>${!lim?"Con el tope sabrás si los próximos mínimos caben en tu presupuesto.":!all?"Cuando llegue el extracto, escribe el próximo mínimo de cada tarjeta.":tn<=lim?`Los próximos mínimos suman ${fmt(tn)}, dentro del tope.`:`Los próximos mínimos suman ${fmt(tn)}, ${fmt(tn-lim)} por encima del tope. Evalúa diferir solo la tarjeta más alta.`}</span></div></div>`}
 function renderPlan(){
+ renderP12();
  $("pmL").textContent=mLab(pm);const p=S.plan&&S.plan[pm],prev=mAdd(pm,-1);
  if(!p){const pv=S.plan&&S.plan[prev];
   $("pbody").innerHTML=`<div class="card" style="text-align:center;padding:26px 18px"><div class="ic" style="--c:var(--br);width:56px;height:56px;margin:0 auto 12px">${I("cal")}</div><h2>Aún no hay plan para ${mLab(pm)}</h2><p class="sm" style="margin:6px 0 16px;line-height:1.45">${pv?"Copia el del mes anterior y ajusta lo que cambió. Si anotaste los próximos mínimos de tus tarjetas, se usan solos.":"Empieza agregando tus ingresos y tus pagos."}</p>${pv?`<button class="save" data-pa="copy">Copiar plan de ${MN[+prev.slice(5)-1]}</button>`:""}<button class="ghost" data-pa="blank" style="width:100%;margin-top:6px">Empezar en blanco</button></div>`;return}
@@ -908,6 +935,108 @@ function renderPlan(){
  h+=`<button class="save" data-pa="next">${S.plan[nx]?"Ver plan de "+mLab(nx):"Crear plan de "+mLab(nx)}</button><p class="hint">Toca un concepto para registrar su pago. Lo que registres con + como gasto cuenta en «Gastos de vida».</p>`;
  $("pbody").innerHTML=h}
 function pCopy(from,to){const p=S.plan[from];S.plan[to]={lim:p.lim||0,items:p.items.filter(i=>!i.once).map(i=>Object.assign({},i,{id:pid(),amt:i.k==="tarjeta"&&i.next?i.next:i.amt,debt:i.k==="tarjeta"?Math.max(0,(i.debt||0)-pReal(i,from)):i.debt,next:0}))};save()}
+// ---- Plan de 12 meses: test financiero y calendario
+const MC=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+const FREE_NOTE="Sin deudas de tarjetas. Recomendación: ahorrar para un fondo de emergencia o adelantar la compra a cuotas.";
+let p12sel=null,W=null,wzStep=0;
+const P12=()=>S.plan12||null;
+const p12Mon=(p,i)=>mAdd(p.inicio,i-1);
+function p12Info(p,i){const d=p.meses&&p.meses[i],pg=(d&&d.pagos)||[],tj=pg.some(x=>x.tipo==="tarjeta"),deuda=tj?(+d.deudaAlCierre||0):0;
+ return{d,pg,tj,deuda,st:tj&&deuda===0?"Cierra":tj?"Pagos":"Libre"}}
+function renderP12(){const p=P12(),el=$("p12");
+ if(!p){el.innerHTML=`<div class="card"><div class="row" style="justify-content:flex-start;gap:12px;align-items:flex-start"><div class="ic" style="--c:var(--br)">🧭</div><div style="flex:1;min-width:0"><h2>Plan de pagos de 12 meses</h2><p class="sm" style="margin:4px 0 0;line-height:1.45">Responde un test corto sobre tus ingresos, deudas y gastos, y te armamos cuánto pagar cada mes hasta salir de las tarjetas.</p></div></div><button class="save" data-p12="test" style="margin-top:14px">Hacer el test</button><button class="ghost" data-p12="json" style="width:100%;margin-top:4px">Ya tengo un plan: pegarlo</button></div>`;return}
+ if(!p12sel){p12sel=1;for(let i=1;i<=12;i++)if(p12Mon(p,i)===nowM())p12sel=i}
+ const grid=Array.from({length:12},(_,k)=>{const i=k+1,m=p12Mon(p,i),f=p12Info(p,i),on=i===p12sel;
+   return `<button class="mcal${on?" on":""}" data-m12="${i}" aria-pressed="${on}" aria-label="${MN[+m.slice(5)-1]} ${m.slice(0,4)}: ${f.st}"><b>${MC[+m.slice(5)-1]}</b><span class="yr">${m.slice(0,4)}</span><span class="st ${f.st==="Cierra"?"ok":f.st==="Pagos"?"in":"mu"}">${f.st}</span></button>`}).join("");
+ const i=p12sel,m=p12Mon(p,i),f=p12Info(p,i),fx=p.pagosFijos||[];
+ const row=x=>`<div class="it"><div class="m"><b>${esc(x.concepto)}${x.tipo==="tarjeta"?` <span class="st in" style="font-size:11px;padding:2px 7px;vertical-align:2px">Tarjeta</span>`:""}</b><span class="sm">${esc(x.fecha||"")}</span></div><b class="v">${fmt(+x.valor||0)}</b></div>`;
+ const tot=f.pg.reduce((s,x)=>s+(+x.valor||0),0)+fx.reduce((s,x)=>s+(+x.valor||0),0);
+ const nota=f.tj?((f.d&&f.d.nota)||""):FREE_NOTE+(f.d&&f.d.nota?" "+f.d.nota:"");
+ el.innerHTML=`<div class="sh2"><h2>Plan de 12 meses</h2><span class="sm">${p.fuente==="test"?(p.metodo==="bola"?"Menor deuda primero":"Mayor interés primero"):"Plan pegado"}</span></div>
+  <div class="mgrid" role="group" aria-label="Meses del plan">${grid}</div>
+  <div class="card" id="m12d" aria-live="polite"><div class="row" style="align-items:baseline;flex-wrap:wrap;gap:4px 10px"><h2>${MN[+m.slice(5)-1]} ${m.slice(0,4)}</h2><span class="sm">Deuda en tarjetas al cierre: <b style="color:var(--tx)">${fmt(f.deuda)}</b></span></div>
+  <div class="list" style="margin-top:4px">${f.pg.map(row).join("")}${fx.map(row).join("")}<div class="it"><div class="m"><b>Total del mes</b></div><b class="v p">${fmt(tot)}</b></div></div>
+  ${nota?`<div class="note" style="margin-top:8px">${I("info")}<div><b>Nota del mes</b><span>${esc(nota)}</span></div></div>`:""}</div>
+  <div class="row" style="justify-content:center;gap:18px"><button class="lk" data-p12="test">${p.fuente==="test"?"Rehacer el test":"Hacer el test"}</button><button class="lk" data-p12="json">Pegar otro plan</button></div>`}
+$("p12").onclick=e=>{const b=e.target.closest("[data-m12]");
+ if(b){p12sel=+b.dataset.m12;renderP12();const nb=$("p12").querySelector(`[data-m12="${p12sel}"]`);if(nb)nb.focus({preventScroll:true});const d=$("m12d");if(d)d.scrollIntoView({behavior:"smooth",block:"nearest"});return}
+ const a=e.target.closest("[data-p12]");if(!a)return;if(a.dataset.p12==="test")openWz();else openPjs()};
+// Pegar un plan en JSON (mismo formato del documento)
+function openPjs(){$("pjsV").value="";$("pjsM").textContent="";$("pjs").classList.add("on")}
+$("pjsC").onclick=()=>$("pjs").classList.remove("on");
+$("pjsOk").onclick=()=>{let d;try{d=JSON.parse($("pjsV").value.trim())}catch(e){$("pjsM").textContent="El texto no es un JSON válido. Revisa que esté completo.";return}
+ const y=+(d&&d.anio);if(!y||!d.meses||typeof d.meses!=="object"){$("pjsM").textContent="Al plan le falta \"anio\" o \"meses\".";return}
+ const ok=x=>x&&typeof x.concepto==="string"&&isFinite(+x.valor);
+ const fx=(Array.isArray(d.pagosFijos)?d.pagosFijos:[]).filter(ok).map(x=>({concepto:x.concepto,valor:+x.valor,fecha:String(x.fecha||"")}));
+ const meses={};for(let i=1;i<=12;i++){const x=d.meses[i]||d.meses[String(i)];if(!x)continue;
+  meses[i]={deudaAlCierre:+x.deudaAlCierre||0,pagos:(Array.isArray(x.pagos)?x.pagos:[]).filter(ok).map(q=>({concepto:q.concepto,valor:+q.valor,fecha:String(q.fecha||""),tipo:q.tipo==="tarjeta"?"tarjeta":"otro"})),nota:String(x.nota||"")}}
+ S.plan12={fuente:"importado",inicio:y+"-01",pagosFijos:fx,meses,creado:Date.now()};p12sel=null;$("pjs").classList.remove("on");save();renderPlan();toast("Plan guardado ✓")};
+// Cálculo del plan a partir del test
+function p12Gen(w){const cards=w.tarjetas.filter(t=>String(t.nombre||"").trim()&&+t.saldo>0).map(t=>({n:String(t.nombre).trim(),s:+t.saldo,min:+t.minimo||0,dia:Math.min(31,Math.max(0,parseInt(t.dia)||0)),r:(parseFloat(String(t.tasa).replace(",","."))||0)/100}));
+ const fx=w.fijos.filter(x=>String(x.concepto||"").trim()&&+x.valor>0).map(x=>({concepto:String(x.concepto).trim(),valor:+x.valor,fecha:"Mensual"}));
+ const fxT=fx.reduce((s,x)=>s+x.valor,0),meses={};
+ for(let i=1;i<=12;i++){const ym=mAdd(w.inicio,i-1),mi=+ym.slice(5)-1,mm=MC[mi].toLowerCase();
+  const ex=w.extras.filter(x=>+x.mes===i&&+x.valor>0),pu=w.puntuales.filter(x=>+x.mes===i&&String(x.concepto||"").trim()&&+x.valor>0);
+  const open=cards.filter(c=>c.s>0);if(!open.length&&!pu.length)continue;
+  const disp=(+w.ingreso||0)+ex.reduce((s,x)=>s+(+x.valor),0)-(+w.vida||0)-fxT-pu.reduce((s,x)=>s+(+x.valor),0);
+  open.forEach(c=>{c.s=Math.round(c.s*(1+c.r))});
+  const pay=new Map();let need=0;open.forEach(c=>{const v=Math.min(c.min,c.s);pay.set(c,v);need+=v});
+  const short=Math.max(0,need-Math.max(0,disp));let left=Math.max(0,disp-need),target=null;
+  const rest=c=>c.s-pay.get(c);
+  const order=open.slice().sort(w.metodo==="bola"?(a,b)=>rest(a)-rest(b):(a,b)=>(b.r-a.r)||(rest(a)-rest(b)));
+  for(const c of order){if(left<=0)break;const r=rest(c);if(r<=0)continue;const add=Math.min(r,left);pay.set(c,pay.get(c)+add);left-=add;if(!target)target=c}
+  const pagos=[],closed=[];
+  open.forEach(c=>{const v=Math.round(pay.get(c));if(v<=0)return;c.s=Math.max(0,c.s-v);if(c.s<1){c.s=0;closed.push(c.n)}
+   pagos.push({concepto:c.n+(c.s===0?" (cierra)":""),valor:v,fecha:c.dia?`${c.dia} ${mm}`:MN[mi],tipo:"tarjeta"})});
+  pu.forEach(x=>pagos.push({concepto:String(x.concepto).trim(),valor:+x.valor,fecha:MN[mi],tipo:"otro"}));
+  const deuda=Math.round(cards.reduce((s,c)=>s+c.s,0)),n=[];
+  if(short>0)n.push(`No alcanza para todos los mínimos: faltan ${fmt(short)}. Baja algún gasto o habla con el banco para diferir.`);
+  if(ex.length)n.push(`Este mes recibes ${ex.map(x=>String(x.concepto||"un ingreso extra").trim()).join(" y ")}${target?`; úsalo para abonar a ${target.n}`:""}.`);
+  if(closed.length)n.push(`${closed.join(" y ")} queda${closed.length>1?"n":""} en cero.`);
+  else if(target&&!short)n.push(`Todo lo que sobra después de los mínimos va a ${target.n}.`);
+  if(pu.length)n.push(`Mes con ${pu.map(x=>String(x.concepto).trim()).join(" y ")}.`);
+  if(deuda===0&&closed.length&&left>0)n.push(`Tarjetas a paz y salvo. Sobran ≈${fmt(Math.round(left/1000)*1000)}.`);
+  meses[i]={deudaAlCierre:deuda,pagos,nota:n.join(" ")}}
+ return{fuente:"test",inicio:w.inicio,metodo:w.metodo,pagosFijos:fx,meses,respuestas:JSON.parse(JSON.stringify(w)),creado:Date.now()}}
+// Test financiero (asistente por pasos)
+const WZS=["Empecemos","Tus ingresos","Tus gastos","Tus tarjetas","Pagos del año","Resumen"];
+function wzDefaults(){const r=S.plan12&&S.plan12.respuestas;if(r)return JSON.parse(JSON.stringify(r));
+ const cp=S.plan&&S.plan[nowM()],its=cp?cp.items:[];
+ return{inicio:mAdd(nowM(),1),metodo:"avalancha",ingreso:its.filter(x=>x.k==="ingreso"&&!x.once).reduce((s,x)=>s+(x.amt||0),0),vida:0,extras:[],
+  fijos:its.filter(x=>x.k==="fijo"&&!x.once).map(x=>({concepto:x.n,valor:x.amt||0})),
+  tarjetas:S.accounts.filter(a=>a.kind==="tarjeta"&&bal(a)>0).map(a=>{const it=its.find(x=>x.k==="tarjeta"&&(x.acc===a.id||x.n.toLowerCase()===a.name.toLowerCase()));return{nombre:a.name,saldo:Math.round(bal(a)),minimo:it?(it.amt||0):0,dia:it&&it.day?String(it.day):"",tasa:""}}),
+  puntuales:[]}}
+const mesOpts=v=>Array.from({length:12},(_,k)=>{const m=mAdd(W.inicio,k);return `<option value="${k+1}"${+v===k+1?" selected":""}>${MC[+m.slice(5)-1]} ${m.slice(0,4)}</option>`}).join("");
+const wM=(id,label,f,hint)=>`<div><label for="${id}">${label}</label><input id="${id}" inputmode="numeric" data-f="${f}" data-money value="${money(W[f])}" placeholder="$0" style="margin:0">${hint?`<p class="sm" style="margin:6px 0 0;line-height:1.4">${hint}</p>`:""}</div>`;
+function wList(key,title,cols,add,empty){const L=W[key];
+ return `<div class="card" style="padding:14px"><b style="display:block;margin-bottom:4px">${title}</b><p class="sm" style="margin:0 0 12px;line-height:1.4">${empty}</p>${L.map((r,i)=>`<div class="wrow">${cols.map(c=>c.t==="mes"?`<select data-l="${key}" data-i="${i}" data-k="${c.k}" aria-label="${c.l}">${mesOpts(r[c.k])}</select>`:`<input data-l="${key}" data-i="${i}" data-k="${c.k}" ${c.t==="money"?'inputmode="numeric" data-money':c.t==="num"?'inputmode="decimal"':'autocomplete="off"'} placeholder="${c.l}" aria-label="${c.l}" value="${c.t==="money"?money(r[c.k]):esc(r[c.k]==null?"":r[c.k])}"${c.full?' style="flex-basis:100%"':""}>`).join("")}<button type="button" class="ib sm" data-rm="${key}" data-i="${i}" aria-label="Quitar" style="color:var(--bad)">${I("trash")}</button></div>`).join("")}<button type="button" class="link" data-add="${key}">+ ${add}</button></div>`}
+function wzRender(){const last=WZS.length-1;$("wzN").textContent=`${wzStep+1} de ${WZS.length}`;$("wzT").textContent=WZS[wzStep];$("wzBar").style.width=((wzStep+1)/WZS.length*100)+"%";
+ $("wzPrev").style.visibility=wzStep?"visible":"hidden";$("wzNext").textContent=wzStep===last?"Generar mi plan":"Siguiente";let h="";
+ if(wzStep===0){const mo=Array.from({length:7},(_,k)=>{const m=mAdd(nowM(),k);return `<option value="${m}"${m===W.inicio?" selected":""}>${MN[+m.slice(5)-1]} ${m.slice(0,4)}</option>`}).join("");
+  h=`<p class="sm" style="margin:0;line-height:1.5">Son 5 pasos cortos sobre tu dinero. Con tus respuestas calculamos cuánto pagar cada mes para salir de las tarjetas sin dejar de cubrir tus gastos. Si no sabes un dato, déjalo en blanco.</p>
+  <div><label for="wzI">¿Desde qué mes empieza el plan?</label><select id="wzI" data-f="inicio" style="margin:0">${mo}</select></div>
+  <div><label for="wzMt">Cuando te sobra dinero, ¿qué tarjeta pagas primero?</label><select id="wzMt" data-f="metodo" style="margin:0"><option value="avalancha"${W.metodo!=="bola"?" selected":""}>La de mayor interés (pagas menos intereses)</option><option value="bola"${W.metodo==="bola"?" selected":""}>La de menor deuda (la cierras más rápido)</option></select></div>`}
+ else if(wzStep===1)h=wM("wzIn","Ingreso fijo al mes","ingreso","Tu sueldo o ingreso de cada mes, ya con descuentos.")+wList("extras","Ingresos extra del año",[{k:"concepto",l:"Concepto (ej: prima)",full:1},{k:"valor",l:"Valor",t:"money"},{k:"mes",l:"Mes",t:"mes"}],"Agregar ingreso extra","Prima, bonos, devoluciones o ventas que esperas recibir.");
+ else if(wzStep===2)h=wM("wzV","Gastos de vida al mes","vida","Mercado, transporte, servicios y el día a día. Este dinero se aparta antes de pagar deudas.")+wList("fijos","Pagos fijos de cada mes",[{k:"concepto",l:"Concepto (ej: arriendo)",full:1},{k:"valor",l:"Valor",t:"money"}],"Agregar pago fijo","Arriendo, cuotas de compras o créditos con valor fijo.");
+ else if(wzStep===3)h=wList("tarjetas","Tus tarjetas y créditos",[{k:"nombre",l:"Nombre (ej: Bancolombia)",full:1},{k:"saldo",l:"Deuda total",t:"money"},{k:"minimo",l:"Pago mínimo",t:"money"},{k:"dia",l:"Día de pago",t:"num"},{k:"tasa",l:"Interés % mes",t:"num"}],"Agregar tarjeta","Cada tarjeta o crédito que quieras pagar. El interés es opcional; sirve para ordenar cuál pagar primero.");
+ else if(wzStep===4)h=wList("puntuales","Pagos que no son de todos los meses",[{k:"concepto",l:"Concepto (ej: seguro de la moto)",full:1},{k:"valor",l:"Valor",t:"money"},{k:"mes",l:"Mes",t:"mes"}],"Agregar pago","Matrícula, seguros, impuestos o abonos a familiares, en el mes que toca.");
+ else{const fxT=W.fijos.reduce((s,x)=>s+(+x.valor||0),0),dm=(+W.ingreso||0)-(+W.vida||0)-fxT,dt=W.tarjetas.reduce((s,x)=>s+(+x.saldo||0),0),mn=W.tarjetas.reduce((s,x)=>s+(+x.minimo||0),0);
+  const g=p12Gen(W);let fin=0;for(let i=1;i<=12;i++){const x=g.meses[i];if(x&&x.pagos.some(q=>q.tipo==="tarjeta")&&x.deudaAlCierre===0){fin=i;break}}
+  const lastD=Object.values(g.meses).filter(x=>x.pagos.some(q=>q.tipo==="tarjeta")).map(x=>x.deudaAlCierre).pop()||0,fm=fin?mAdd(W.inicio,fin-1):"";
+  h=`<div class="card" style="padding:6px 16px">${[["Ingreso fijo al mes",W.ingreso],["Gastos de vida",-W.vida],["Pagos fijos",-fxT],["Te queda para deudas",dm],["Deuda total en tarjetas",dt],["Mínimos al mes",mn]].map(([l,v])=>`<div class="wsum"><span class="sm" style="font-size:14px">${l}</span><b class="${l==="Te queda para deudas"?(dm<mn?"r":"g"):""}">${v<0?"-"+fmt(-v):fmt(+v||0)}</b></div>`).join("")}</div>
+  <div class="note" style="background:var(--${!dt?"sf2":fin?"oks":"warns"})">${I("info")}<div><b>${!dt?"No agregaste tarjetas":fin?`Sales de las tarjetas en ${MN[+fm.slice(5)-1].toLowerCase()} de ${fm.slice(0,4)}`:"En 12 meses no alcanzas a pagar todo"}</b><span>${!dt?"El plan mostrará solo tus pagos fijos y los pagos del año.":fin?"Al generar el plan verás cuánto pagar cada mes en el calendario.":`Quedarían ${fmt(lastD)} de deuda. Revisa si puedes bajar gastos o sumar ingresos extra.`}${dm<mn&&dt?" Ojo: lo que te queda no cubre todos los mínimos.":""}</span></div></div>`}
+ $("wzB").innerHTML=h;$("wz").scrollTop=0}
+function openWz(){W=wzDefaults();wzStep=0;wzRender();$("wz").classList.add("on")}
+$("wzB").addEventListener("input",e=>{const t=e.target,isM=t.dataset.money!==undefined;if(isM)moneyIn(e);const v=isM?pn(t.value):t.value;
+ if(t.dataset.f){W[t.dataset.f]=v;if(t.dataset.f==="inicio")wzRender()}else if(t.dataset.l)W[t.dataset.l][+t.dataset.i][t.dataset.k]=v});
+$("wzB").addEventListener("click",e=>{const a=e.target.closest("[data-add]");
+ if(a){const k=a.dataset.add;W[k].push(k==="tarjetas"?{nombre:"",saldo:0,minimo:0,dia:"",tasa:""}:{concepto:"",valor:0,mes:1});wzRender();const r=$("wzB").querySelectorAll(`[data-l="${k}"][data-i="${W[k].length-1}"]`);if(r[0])r[0].focus();return}
+ const d=e.target.closest("[data-rm]");if(d){W[d.dataset.rm].splice(+d.dataset.i,1);wzRender()}});
+$("wzX").onclick=()=>$("wz").classList.remove("on");
+$("wzPrev").onclick=()=>{if(wzStep>0){wzStep--;wzRender()}};
+$("wzNext").onclick=()=>{if(wzStep===1&&!(+W.ingreso>0)){toast("Escribe tu ingreso mensual para continuar");return}
+ if(wzStep<WZS.length-1){wzStep++;wzRender();return}
+ S.plan12=p12Gen(W);p12sel=null;$("wz").classList.remove("on");save();renderPlan();toast("Plan de 12 meses listo ✓")};
 function planSum(){const m=nowM(),p=S.plan&&S.plan[m];if(!p){$("psum").textContent="Sin plan";$("psub").textContent="Toca para crear el de "+MN[+m.slice(5)-1].toLowerCase();return}
  const T=pTot(p,m);$("psum").textContent=T.pend>0?fmt(T.pend):"Al día";$("psub").textContent=T.pend>0?(T.soon?`Por pagar · ${T.soon} vence${T.soon>1?"n":""} pronto`:"Por pagar"):"Todo pagado este mes"}
 function openRP(i){rpi=i;const p=P(),a=pAmt(i,p),r=pReal(i,pm),k=i.k,acc=S.accounts,cards=acc.filter(x=>x.kind==="tarjeta"),pay=acc.filter(x=>x.kind!=="tarjeta");
