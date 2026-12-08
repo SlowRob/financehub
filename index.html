@@ -531,6 +531,18 @@ button.ic{border:0;padding:0;font-size:20px}
     <div class="sm" style="margin:-6px 0 18px;line-height:1.45">Si no aparece en unos minutos, busca en la carpeta de spam.</div>
     <button type="button" class="save" data-au="in">Ir a iniciar sesión</button>
   </div>
+  <form id="auOtp" hidden novalidate>
+    <h3>Revisa tu correo</h3><p class="sm" id="rcT"></p>
+    <label for="rcE">Correo</label><input id="rcE" type="email" inputmode="email" autocomplete="username" placeholder="tu@correo.com">
+    <label for="rcC">Código del correo</label><input id="rcC" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="letter-spacing:.25em;text-align:center;font-size:20px">
+    <label for="rcP">Nueva contraseña</label><div class="pw"><input id="rcP" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"><button type="button" data-eye="rcP">Mostrar</button></div>
+    <label for="rcP2">Repite la nueva contraseña</label><input id="rcP2" type="password" autocomplete="new-password" placeholder="Escríbela otra vez">
+    <div class="aumsg" id="rcM"></div>
+    <button class="save" id="rcB">Cambiar contraseña y entrar</button>
+    <p class="sm" style="margin:12px 0 0;line-height:1.45">Si el correo trae un enlace y no un código, ábrelo en este mismo teléfono.</p>
+    <button type="button" class="ghost" data-au="re" style="width:100%;margin-top:6px">Enviar otro correo</button>
+    <button type="button" class="ghost" data-au="in" style="width:100%">‹ Volver a iniciar sesión</button>
+  </form>
   <form id="auNew" hidden novalidate>
     <h3>Crea tu nueva contraseña</h3><p class="sm">Escribe la contraseña que vas a usar desde ahora.</p>
     <label for="nwP">Nueva contraseña</label><div class="pw"><input id="nwP" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"><button type="button" data-eye="nwP">Mostrar</button></div>
@@ -1091,10 +1103,10 @@ $("epdel").onclick=async()=>{if(epi&&await dlg("Confirmar","¿Quitar «"+epi.n+"
 let syBusy=false;const syState=()=>{},sheetSync=()=>{};
 // ---- Acceso con correo y contraseña (Supabase Auth)
 const APP_URL=location.origin+location.pathname;
-const AP=["auLoad","auIn","auUp","auRe","auMail","auNew"];
+const AP=["auLoad","auIn","auUp","auRe","auMail","auNew","auOtp"];
 let booted=false,recovering=IS_REC;
-function auShow(p){$("auth").classList.add("on");AP.forEach(x=>$(x).hidden=x!==p);["inM","upM","reM","nwM"].forEach(x=>$(x).textContent="");
- const f={auIn:"inE",auUp:"upE",auRe:"reE",auNew:"nwP"}[p];if(f)setTimeout(()=>{try{$(f).focus()}catch(e){}},80)}
+function auShow(p){$("auth").classList.add("on");AP.forEach(x=>$(x).hidden=x!==p);["inM","upM","reM","nwM","rcM"].forEach(x=>$(x).textContent="");
+ const f={auIn:"inE",auUp:"upE",auRe:"reE",auNew:"nwP",auOtp:"rcC"}[p];if(f)setTimeout(()=>{try{$(f).focus()}catch(e){}},80)}
 const nE=e=>String(e||"").trim().toLowerCase(),vE=e=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 const errMsg=e=>{const m=String((e&&(e.message||e.error_description))||e||"").toLowerCase();
  if(!navigator.onLine)return "No hay conexión a internet. Conéctate e inténtalo de nuevo.";
@@ -1132,7 +1144,15 @@ $("auUp").onsubmit=async e=>{e.preventDefault();const M=$("upM"),em=nE($("upE").
 $("auRe").onsubmit=async e=>{e.preventDefault();const M=$("reM"),em=nE($("reE").value);
  if(!vE(em)){M.textContent="Escribe el correo de tu cuenta.";return}
  await bz("reB",async()=>{const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:APP_URL});if(error)throw error;
-  $("mlT").textContent=`Si ${em} tiene una cuenta, te llegará un enlace para crear una contraseña nueva. Ábrelo en este mismo dispositivo.`;auShow("auMail")},M)};
+  $("rcT").textContent=`Si ${em} tiene una cuenta, te llegó un correo. Escribe el código que trae y tu contraseña nueva.`;auShow("auOtp");$("rcE").value=em},M)};
+$("auOtp").onsubmit=async e=>{e.preventDefault();const M=$("rcM"),em=nE($("rcE").value),c=$("rcC").value.replace(/\D/g,""),p=$("rcP").value;
+ if(!vE(em)){M.textContent="Escribe el correo de tu cuenta.";return}
+ if(c.length<6){M.textContent="Escribe el código completo que llegó al correo.";return}if(pwBad(M,p,$("rcP2").value))return;
+ await bz("rcB",async()=>{recovering=true;
+  const v=await sb.auth.verifyOtp({email:em,token:c,type:"recovery"});
+  if(v.error){recovering=false;M.textContent=/expired|invalid|not found/i.test(v.error.message||"")?"El código no es válido o ya venció. Toca «Enviar otro correo» y usa el más reciente.":errMsg(v.error);return}
+  const {data,error}=await sb.auth.updateUser({password:p});if(error){recovering=false;throw error}
+  recovering=false;["rcC","rcP","rcP2"].forEach(x=>$(x).value="");await sb.auth.signOut({scope:"others"}).catch(()=>{});enter(data.user);toast("Contraseña cambiada ✓")},M)};
 $("auNew").onsubmit=async e=>{e.preventDefault();const M=$("nwM"),p=$("nwP").value;if(pwBad(M,p,$("nwP2").value))return;
  await bz("nwB",async()=>{const {data,error}=await sb.auth.updateUser({password:p});if(error)throw error;
   recovering=false;$("nwP").value=$("nwP2").value="";await sb.auth.signOut({scope:"others"}).catch(()=>{});enter(data.user);toast("Contraseña guardada ✓")},M)};
